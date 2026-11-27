@@ -1,0 +1,46 @@
+---
+- name: Deploy application
+  hosts: app
+  become: true
+
+  tasks:
+    - name: Install Python requests
+      ansible.builtin.apt:
+        name: python3-requests
+        state: present
+
+    - name: Create application directory
+      ansible.builtin.file:
+        path: /opt/bulletins
+        state: directory
+        mode: "0755"
+
+    - name: Download PostgreSQL CA certificate
+      ansible.builtin.get_url:
+        url: https://storage.yandexcloud.net/cloud-certs/RootCA.pem
+        dest: /opt/bulletins/root.crt
+        mode: "0644"
+
+    - name: Run application container
+      community.docker.docker_container:
+        name: bulletins
+        image: "{{ app_image }}"
+        state: started
+        restart_policy: unless-stopped
+        published_ports:
+          - "80:8080"
+          - "127.0.0.1:9090:9090"
+        volumes:
+          - "/opt/bulletins/root.crt:/certs/root.crt:ro"
+        env:
+          SPRING_PROFILES_ACTIVE: "{{ app_profile }}"
+          SPRING_DATASOURCE_URL: "jdbc:postgresql://{{ app_db_host }}:{{ app_db_port }}/{{ app_db_name }}?sslmode=verify-full&sslrootcert=/certs/root.crt"
+          SPRING_DATASOURCE_USERNAME: "{{ app_db_user }}"
+          SPRING_DATASOURCE_PASSWORD: "{{ vault_app_db_password }}"
+          STORAGE_S3_BUCKET: "{{ app_s3_bucket }}"
+          STORAGE_S3_REGION: "{{ app_s3_region }}"
+          STORAGE_S3_ENDPOINT: "{{ app_s3_endpoint }}"
+          STORAGE_S3_ACCESSKEY: "{{ vault_app_s3_access_key }}"
+          STORAGE_S3_SECRETKEY: "{{ vault_app_s3_secret_key }}"
+      no_log: true
+      

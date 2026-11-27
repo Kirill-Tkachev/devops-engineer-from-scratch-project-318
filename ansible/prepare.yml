@@ -1,0 +1,8 @@
+---
+- name: Prepare application server
+  hosts: app
+  become: true
+
+  roles:
+    - geerlingguy.docker
+    

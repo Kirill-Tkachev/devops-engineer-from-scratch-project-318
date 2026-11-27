@@ -1,0 +1,13 @@
+---
+app_profile: prod
+
+app_db_host: c-c9q7qbpub2487rb4qj75.rw.mdb.yandexcloud.net
+app_db_port: 6432
+app_db_name: bulletins
+app_db_user: bulletins
+
+app_s3_bucket: hexlet-bulletins-observability-tkachev
+app_s3_region: ru-central1
+app_s3_endpoint: https://storage.yandexcloud.net
+
+app_image: tkachevkirill/ads-board:0a00c4a97b67848cdeb59cc41a5a96d893a3f5ea
