@@ -27,6 +27,7 @@
 - Node Exporter
 - Spring Boot Actuator
 - rsyslog
+- Prometheus
 
 ## Приложение
 
@@ -42,10 +43,11 @@ Docker-образ: `tkachevkirill/ads-board`
 ## Инфраструктура
 
 - Виртуальная машина `observability-app`.
+- Виртуальная машина `observability-monitoring`.
 - Кластер PostgreSQL `observability-db`.
 - Бакет `hexlet-bulletins-observability-tkachev`.
 
-Виртуальная машина и PostgreSQL находятся в одной облачной сети.
+Виртуальные машины и PostgreSQL находятся в одной облачной сети.
 База данных не имеет публичного доступа.
 Подключение к PostgreSQL осуществляется по TLS.
 
@@ -77,8 +79,9 @@ make install
 
 ### Настройка
 
-- Адрес сервера и SSH-пользователь указаны в `ansible/inventory.ini`.
-- Обычные переменные находятся в `ansible/group_vars/app/vars.yml`.
+- Адреса серверов и SSH-пользователи указаны в `ansible/inventory.ini`.
+- Переменные приложения находятся в `ansible/group_vars/app/vars.yml`.
+- Переменные мониторинга находятся в `ansible/group_vars/monitoring/vars.yml`.
 - Пароли и ключи доступа зашифрованы в `ansible/group_vars/app/vault.yml`.
 
 При изменении публичного IP виртуальной машины необходимо
@@ -158,8 +161,9 @@ Nginx принимает HTTP-запросы на порту 80 и переда�
 Имя пользователя мониторинга хранится в vars.yml,
 пароль зашифрован с помощью Ansible Vault.
 
-В группе безопасности отсутствуют публичные
-разрешающие правила для портов 9090 и 9100.
+В группе безопасности сервера приложения отсутствуют
+публичные разрешающие правила для портов 9090 и 9100.
+Доступ к этим портам разрешён с сервера мониторинга.
 
 ## Проверка приложения
 
@@ -213,24 +217,94 @@ ssh tkachev@81.26.179.128 'sudo docker logs --tail 20 bulletins'
 ```text
 ansible/
 ├── files/
+│   ├── alert.rules.yml
 │   └── nginx-error-json.conf
 ├── group_vars/
-│   └── app/
-│       ├── vars.yml
-│       └── vault.yml
+│   ├── app/
+│   │   ├── vars.yml
+│   │   └── vault.yml
+│   └── monitoring/
+│       └── vars.yml
 ├── roles/
 │   └── node_exporter/
 │       ├── tasks/
 │       │   └── main.yml
 │       └── handlers/
 │           └── main.yml
+├── templates/
+│   └── prometheus.yml.j2
 ├── inventory.ini
 ├── requirements.yml
 ├── prepare.yml
-└── deploy.yml
+├── deploy.yml
+└── monitoring.yml
 Makefile
 README.md
 ```
+
+## Мониторинг (Prometheus)
+
+Prometheus развёрнут на отдельной виртуальной машине
+в Yandex Cloud с помощью Docker и Ansible.
+
+### Развёртывание
+
+```bash
+make monitoring
+```
+
+### Веб-интерфейс
+
+- [Prometheus](http://153.51.174.19:9090/graph)
+- [Targets](http://153.51.174.19:9090/targets)
+- [Alerts](http://153.51.174.19:9090/alerts)
+
+### Источники метрик
+
+| Job | Endpoint |
+|---|---|
+| node_exporter | 10.130.0.28:9100/metrics |
+| bulletins | 10.130.0.28:9090/actuator/prometheus |
+
+Метрики собираются по внутренней сети каждые 15 секунд.
+Доступ к метрикам приложения защищён Basic Auth.
+Пароль хранится в Ansible Vault.
+
+### Проверка работоспособности
+
+В интерфейсе Prometheus выполнить запрос:
+
+```promql
+up
+```
+
+Ожидаемый результат — значение 1 для обоих источников.
+
+### Хранение данных
+
+- Конфигурация: `/opt/prometheus/config`.
+- Метрики: Docker volume `prometheus-data`.
+- Docker-сеть: `monitoring`.
+
+### Правила алертинга
+
+Правило `TargetDown` переходит в состояние Firing,
+если условие `up == 0` сохраняется в течение одной минуты.
+
+### Идемпотентность
+
+Повторное выполнение `make monitoring` не изменяет
+состояние настроенной инфраструктуры:
+
+```text
+changed=0 unreachable=0 failed=0
+```
+
+### Безопасность
+
+Доступ к SSH ограничен IP-адресом администратора.
+Порт 9090 временно открыт для проверки учебного проекта.
+После проверки публичный доступ необходимо ограничить.
 
 ---
 
