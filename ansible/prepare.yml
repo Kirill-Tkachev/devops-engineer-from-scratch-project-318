@@ -5,4 +5,51 @@
 
   roles:
     - geerlingguy.docker
-    
+    - node_exporter
+    - geerlingguy.nginx
+
+  tasks:
+    - name: Install supporting packages
+      ansible.builtin.apt:
+        name:
+          - python3-passlib
+          - python3-bcrypt
+          - rsyslog
+        state: present
+
+    - name: Configure metrics basic authentication
+      community.general.htpasswd:
+        path: /etc/nginx/.htpasswd
+        name: "{{ metrics_user }}"
+        password: "{{ vault_metrics_password }}"
+        hash_scheme: bcrypt
+        owner: root
+        group: www-data
+        mode: "0640"
+        state: present
+      no_log: true
+
+    - name: Create JSON error log file
+      ansible.builtin.file:
+        path: /var/log/nginx/error.json
+        state: touch
+        owner: syslog
+        group: adm
+        mode: "0640"
+        access_time: preserve
+        modification_time: preserve
+
+    - name: Configure JSON error logging
+      ansible.builtin.copy:
+        src: nginx-error-json.conf
+        dest: /etc/rsyslog.d/30-nginx-error-json.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart rsyslog
+
+  handlers:
+    - name: Restart rsyslog
+      ansible.builtin.systemd_service:
+        name: rsyslog
+        state: restarted

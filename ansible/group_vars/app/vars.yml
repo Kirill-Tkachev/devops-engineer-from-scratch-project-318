@@ -11,3 +11,60 @@ app_s3_region: ru-central1
 app_s3_endpoint: https://storage.yandexcloud.net
 
 app_image: tkachevkirill/ads-board:0a00c4a97b67848cdeb59cc41a5a96d893a3f5ea
+
+app_private_ip: 10.130.0.28
+node_exporter_port: 9100
+
+nginx_remove_default_vhost: true
+nginx_listen_ipv6: false
+
+nginx_extra_conf_options: |
+  error_log syslog:server=unix:/dev/log,tag=nginx_error,nohostname warn;
+
+nginx_access_log: "/var/log/nginx/access.log main"
+
+nginx_log_format: |-
+  escape=json
+  '{"timestamp":"$time_iso8601",'
+  '"remote_addr":"$remote_addr",'
+  '"method":"$request_method",'
+  '"uri":"$uri",'
+  '"status":$status,'
+  '"request_time":$request_time}'
+
+
+app_http_port: 8080
+app_management_port: 9090
+metrics_user: monitoring
+
+nginx_vhosts:
+  - listen: "80"
+    server_name: "_"
+    filename: bulletins.conf
+    extra_parameters: |
+      location / {
+        proxy_pass http://127.0.0.1:{{ app_http_port }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+      }
+
+  - listen: "{{ app_private_ip }}:{{ app_management_port }}"
+    server_name: "_"
+    filename: bulletins-metrics.conf
+    extra_parameters: |
+      auth_basic "Monitoring";
+      auth_basic_user_file /etc/nginx/.htpasswd;
+
+      location = /actuator/health {
+        proxy_pass http://127.0.0.1:{{ app_management_port }};
+      }
+
+      location = /actuator/prometheus {
+        proxy_pass http://127.0.0.1:{{ app_management_port }};
+      }
+
+      location / {
+        return 404;
+      }

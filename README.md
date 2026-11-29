@@ -23,6 +23,10 @@
 - Yandex Managed Service for PostgreSQL
 - Yandex Object Storage
 - Make
+- Nginx
+- Node Exporter
+- Spring Boot Actuator
+- rsyslog
 
 ## Приложение
 
@@ -96,6 +100,67 @@ make deploy
 
 При выполнении плейбуков необходимо ввести пароль Ansible Vault.
 
+## Системные метрики (Node Exporter)
+
+Node Exporter устанавливается собственной Ansible-ролью
+`ansible/roles/node_exporter`.
+
+Эндпоинт метрик: `http://10.130.0.28:9100/metrics`.
+
+| Категория | Метрика | Назначение |
+|---|---|---|
+| CPU | `node_cpu_seconds_total` | Время работы CPU по режимам |
+| Нагрузка | `node_load1` | Средняя нагрузка за 1 минуту |
+| Память | `node_memory_MemAvailable_bytes` | Доступная оперативная память |
+| Память | `node_memory_MemTotal_bytes` | Общий объём оперативной памяти |
+| Диски | `node_filesystem_avail_bytes` | Доступное место на файловой системе |
+| Диски | `node_filesystem_size_bytes` | Общий размер файловой системы |
+| Диски | `node_disk_read_bytes_total` | Объём прочитанных данных |
+| Диски | `node_disk_written_bytes_total` | Объём записанных данных |
+| Сеть | `node_network_receive_bytes_total` | Полученные байты |
+| Сеть | `node_network_transmit_bytes_total` | Переданные байты |
+| Процессы | `node_processes_state` | Количество процессов по состояниям |
+| Службы | `node_systemd_unit_state` | Состояние служб systemd |
+
+### Проверка системных метрик
+
+```bash
+ssh tkachev@81.26.179.128 'curl -fsS http://10.130.0.28:9100/metrics'
+```
+
+Node Exporter прослушивает внутренний IP виртуальной машины.
+Публичный доступ к порту 9100 закрыт.
+
+## Метрики приложения (Spring Boot Actuator)
+
+| Метрика | Назначение |
+|---|---|
+| `process_uptime_seconds` | Время работы приложения |
+| `process_cpu_usage` | Использование CPU процессом приложения |
+| `jvm_memory_used_bytes` | Используемая память JVM |
+| `jvm_threads_live_threads` | Количество живых потоков JVM |
+| `http_server_requests_seconds_count` | Количество HTTP-запросов |
+| `http_server_requests_seconds_sum` | Суммарная продолжительность запросов |
+| `http_server_requests_seconds_bucket` | Распределение запросов по времени ответа |
+
+## Reverse proxy и доступ к метрикам
+
+Nginx принимает HTTP-запросы на порту 80 и передаёт
+их приложению на 127.0.0.1:8080.
+
+| Сервис | Адрес | Доступ |
+|---|---|---|
+| Приложение | http://81.26.179.128 | Публичный |
+| Node Exporter | http://10.130.0.28:9100/metrics | Внутренняя сеть |
+| Actuator Health | http://10.130.0.28:9090/actuator/health | Basic Auth |
+| Actuator Prometheus | http://10.130.0.28:9090/actuator/prometheus | Basic Auth |
+
+Имя пользователя мониторинга хранится в vars.yml,
+пароль зашифрован с помощью Ansible Vault.
+
+В группе безопасности отсутствуют публичные
+разрешающие правила для портов 9090 и 9100.
+
 ## Проверка приложения
 
 Проверка HTTP-доступности:
@@ -107,25 +172,58 @@ curl -I http://81.26.179.128
 Проверка состояния приложения:
 
 ```bash
-ssh tkachev@81.26.179.128 'curl -sS http://127.0.0.1:9090/actuator/health'
+ssh -t tkachev@81.26.179.128 'curl -fsS -u monitoring http://10.130.0.28:9090/actuator/health'
 ```
 
-Просмотр логов:
+Проверка метрик приложения:
+
+```bash
+ssh -t tkachev@81.26.179.128 'curl -fsS -u monitoring http://10.130.0.28:9090/actuator/prometheus'
+```
+
+## Логирование
+
+| Журнал | Формат |
+|---|---|
+| /var/log/nginx/access.log | JSON |
+| /var/log/nginx/error.log | Текстовый |
+| /var/log/nginx/error.json | JSON через rsyslog |
+| Docker logs bulletins | JSON |
+
+Просмотр HTTP-запросов:
+
+```bash
+ssh tkachev@81.26.179.128 'sudo tail -n 5 /var/log/nginx/access.log'
+```
+
+Просмотр ошибок Nginx:
+
+```bash
+ssh tkachev@81.26.179.128 'sudo tail -n 5 /var/log/nginx/error.json'
+```
+
+Просмотр логов приложения:
 
 ```bash
 ssh tkachev@81.26.179.128 'sudo docker logs --tail 20 bulletins'
 ```
 
-Эндпоинты Actuator доступны только локально на сервере приложения.
-
 ## Структура проекта
 
 ```text
 ansible/
+├── files/
+│   └── nginx-error-json.conf
 ├── group_vars/
 │   └── app/
 │       ├── vars.yml
 │       └── vault.yml
+├── roles/
+│   └── node_exporter/
+│       ├── tasks/
+│       │   └── main.yml
+│       └── handlers/
+│           └── main.yml
 ├── inventory.ini
 ├── requirements.yml
 ├── prepare.yml
