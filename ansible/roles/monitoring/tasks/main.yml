@@ -1,0 +1,16 @@
+---
+- name: Install Python requests
+  ansible.builtin.apt:
+    name: python3-requests
+    state: present
+
+- name: Create monitoring network
+  community.docker.docker_network:
+    name: monitoring
+    state: present
+
+- name: Deploy Prometheus
+  ansible.builtin.import_tasks: prometheus.yml
+
+- name: Deploy Grafana
+  ansible.builtin.import_tasks: grafana.yml

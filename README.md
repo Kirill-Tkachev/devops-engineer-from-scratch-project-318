@@ -28,6 +28,7 @@
 - Spring Boot Actuator
 - rsyslog
 - Prometheus
+- Grafana
 
 ## Приложение
 
@@ -82,7 +83,8 @@ make install
 - Адреса серверов и SSH-пользователи указаны в `ansible/inventory.ini`.
 - Переменные приложения находятся в `ansible/group_vars/app/vars.yml`.
 - Переменные мониторинга находятся в `ansible/group_vars/monitoring/vars.yml`.
-- Пароли и ключи доступа зашифрованы в `ansible/group_vars/app/vault.yml`.
+- Пароли приложения и ключи доступа зашифрованы в `ansible/group_vars/app/vault.yml`.
+- Пароль администратора Grafana зашифрован в `ansible/group_vars/monitoring/vault.yml`.
 
 При изменении публичного IP виртуальной машины необходимо
 обновить Inventory.
@@ -217,27 +219,48 @@ ssh tkachev@81.26.179.128 'sudo docker logs --tail 20 bulletins'
 ```text
 ansible/
 ├── files/
-│   ├── alert.rules.yml
 │   └── nginx-error-json.conf
 ├── group_vars/
 │   ├── app/
 │   │   ├── vars.yml
 │   │   └── vault.yml
 │   └── monitoring/
-│       └── vars.yml
+│       ├── vars.yml
+│       └── vault.yml
 ├── roles/
+│   ├── monitoring/
+│   │   ├── files/
+│   │   │   ├── alert.rules.yml
+│   │   │   └── grafana/
+│   │   │       ├── dashboards/
+│   │   │       │   ├── application.json
+│   │   │       │   └── infrastructure.json
+│   │   │       └── provisioning/
+│   │   │           ├── dashboards/
+│   │   │           │   └── dashboards.yml
+│   │   │           └── datasources/
+│   │   │               └── datasources.yml
+│   │   ├── handlers/
+│   │   │   └── main.yml
+│   │   ├── tasks/
+│   │   │   ├── main.yml
+│   │   │   ├── prometheus.yml
+│   │   │   └── grafana.yml
+│   │   └── templates/
+│   │       └── prometheus.yml.j2
 │   └── node_exporter/
 │       ├── tasks/
 │       │   └── main.yml
 │       └── handlers/
 │           └── main.yml
-├── templates/
-│   └── prometheus.yml.j2
 ├── inventory.ini
 ├── requirements.yml
 ├── prepare.yml
 ├── deploy.yml
 └── monitoring.yml
+assets/
+├── grafana-application.png
+└── grafana-infrastructure.png
 Makefile
 README.md
 ```
@@ -305,6 +328,88 @@ changed=0 unreachable=0 failed=0
 Доступ к SSH ограничен IP-адресом администратора.
 Порт 9090 временно открыт для проверки учебного проекта.
 После проверки публичный доступ необходимо ограничить.
+
+
+## Визуализация метрик (Grafana)
+
+Grafana развёрнута на сервере `observability-monitoring`
+в отдельном Docker-контейнере с помощью Ansible-роли `monitoring`.
+
+### Развёртывание и обновление
+
+```bash
+make monitoring
+```
+
+Источники данных и дашборды автоматически загружаются
+с помощью Grafana Provisioning.
+
+Для обновления дашбордов необходимо изменить соответствующие
+JSON-файлы в `ansible/roles/monitoring/files/grafana/dashboards/`
+и повторно выполнить `make monitoring`.
+
+### Веб-интерфейс
+
+- [Grafana](http://153.51.174.19:3000)
+- Логин для проверяющего: `reviewer`
+- Роль: `Viewer`
+
+Пароль передаётся отдельно и не хранится в открытом виде
+в репозитории.
+
+### Источники данных
+
+| Datasource | URL | Назначение |
+|---|---|---|
+| Prometheus | http://prometheus:9090 | Метрики |
+| Loki | http://loki:3100 | Логи |
+
+Prometheus используется как источник данных по умолчанию.
+Loki предварительно настроен для следующего этапа проекта.
+
+### Дашборд Infrastructure
+
+Мониторинг системных ресурсов сервера приложения:
+
+- CPU Usage — использование процессора.
+- CPU Load — средняя системная нагрузка.
+- RAM Usage — использование оперативной памяти.
+- Disk Usage — заполненность файловой системы.
+- Disk I/O — скорость чтения и записи на диск.
+- Network Traffic — входящий и исходящий сетевой трафик.
+
+![Infrastructure dashboard](assets/grafana-infrastructure.png)
+
+### Дашборд Application
+
+Мониторинг приложения на основе метрик Spring Boot Actuator:
+
+- HTTP Request Rate — количество запросов в секунду.
+- HTTP Status Codes — распределение запросов по кодам ответа.
+- HTTP Latency — перцентили времени ответа p50, p95 и p99.
+- JVM Memory — использование памяти JVM.
+- Process CPU Usage — использование CPU процессом приложения.
+- Application Uptime — время работы приложения.
+
+![Application dashboard](assets/grafana-application.png)
+
+### Хранение данных и конфигурации
+
+- Данные Grafana: Docker volume `grafana-data`.
+- Конфигурация provisioning: `/opt/grafana/provisioning`.
+- JSON-файлы дашбордов: `/opt/grafana/dashboards`.
+- Docker-сеть: `monitoring`.
+
+### Безопасность
+
+Пароль администратора Grafana хранится в Ansible Vault.
+
+Для проверяющего создан отдельный пользователь `reviewer`
+с ролью Viewer, без административных прав.
+
+Порт 3000 временно открыт для проверки учебного проекта.
+После проверки публичный доступ необходимо ограничить.
+Для постоянного внешнего доступа рекомендуется использовать HTTPS.
 
 ---
 

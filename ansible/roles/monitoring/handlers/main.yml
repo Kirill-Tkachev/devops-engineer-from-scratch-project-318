@@ -1,0 +1,6 @@
+---
+- name: Restart Prometheus
+  ansible.builtin.command: docker restart prometheus
+
+- name: Restart Grafana
+  ansible.builtin.command: docker restart grafana

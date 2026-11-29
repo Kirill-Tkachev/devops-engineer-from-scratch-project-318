@@ -1,0 +1,60 @@
+---
+- name: Create Prometheus configuration directory
+  ansible.builtin.file:
+    path: /opt/prometheus/config
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /opt/prometheus/config/prometheus.yml
+    mode: "0644"
+  notify: Restart Prometheus
+
+- name: Copy alert rules
+  ansible.builtin.copy:
+    src: alert.rules.yml
+    dest: /opt/prometheus/config/alert.rules.yml
+    mode: "0644"
+  notify: Restart Prometheus
+
+- name: Configure metrics password
+  ansible.builtin.copy:
+    content: "{{ hostvars['observability-app'].vault_metrics_password }}"
+    dest: /opt/prometheus/config/metrics-password
+    owner: root
+    group: "65534"
+    mode: "0640"
+  no_log: true
+  notify: Restart Prometheus
+
+- name: Create Prometheus data volume
+  community.docker.docker_volume:
+    name: prometheus-data
+    state: present
+
+- name: Validate Prometheus configuration
+  ansible.builtin.command: >
+    docker run --rm
+    --entrypoint /bin/promtool
+    -v /opt/prometheus/config:/etc/prometheus:ro
+    {{ prometheus_image }}
+    check config /etc/prometheus/prometheus.yml
+  changed_when: false
+
+- name: Run Prometheus container
+  community.docker.docker_container:
+    name: prometheus
+    image: "{{ prometheus_image }}"
+    state: started
+    restart_policy: unless-stopped
+    published_ports:
+      - "{{ prometheus_port }}:9090"
+    networks:
+      - name: monitoring
+    volumes:
+      - "/opt/prometheus/config:/etc/prometheus:ro"
+      - "prometheus-data:/prometheus"
