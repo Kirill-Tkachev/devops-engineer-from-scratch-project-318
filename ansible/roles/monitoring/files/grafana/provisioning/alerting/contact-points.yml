@@ -1,0 +1,13 @@
+---
+apiVersion: 1
+
+contactPoints:
+    - orgId: 1
+      name: Mail.ru Alerts
+      receivers:
+        - uid: ag5z6kac0c45cb
+          type: email
+          settings:
+            addresses: $GF_SMTP_USER
+            singleEmail: false
+          disableResolveMessage: false

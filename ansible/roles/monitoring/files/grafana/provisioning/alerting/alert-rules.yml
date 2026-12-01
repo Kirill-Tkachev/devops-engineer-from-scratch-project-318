@@ -1,0 +1,453 @@
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: monitoring
+      folder: Monitoring
+      interval: 1m
+      rules:
+        - uid: bg5zfzkou5w5cd
+          title: ApplicationDown
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 21600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                datasource:
+                    type: prometheus
+                    uid: prometheus
+                editorMode: code
+                exemplar: false
+                expr: up{job="bulletins"}
+                instant: true
+                interval: ""
+                intervalMs: 15000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: lt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: adklbfz
+          panelId: 1
+          noDataState: OK
+          execErrState: Error
+          for: 1m
+          annotations:
+            __dashboardUid__: adklbfz
+            __panelId__: "1"
+            description: Prometheus has failed to scrape the bulletins metrics endpoint for at least 1 minute. Check the application container and its metrics endpoint.
+            summary: Application is unavailable
+          labels:
+            service: bulletins
+            severity: critical
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts
+        - uid: bg5zge21i87wge
+          title: HighHTTP5xx
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 3600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                datasource:
+                    type: prometheus
+                    uid: prometheus
+                editorMode: code
+                exemplar: false
+                expr: "sum(\r\n  increase(\r\n    http_server_requests_seconds_count{\r\n      job=\"bulletins\",\r\n      status=~\"5..\",\r\n      uri!~\"/actuator.*\"\r\n    }[5m]\r\n  )\r\n) or vector(0)"
+                instant: true
+                interval: ""
+                intervalMs: 15000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 5
+                        type: gte
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: addn5m4
+          panelId: 7
+          noDataState: OK
+          execErrState: Error
+          for: 1m
+          annotations:
+            __dashboardUid__: addn5m4
+            __panelId__: "7"
+            description: The application has returned at least 5 HTTP 5xx errors within the last 5 minutes, and this condition has persisted for at least 1 minute. Check the application logs.
+            summary: High number of HTTP 5xx errors
+          labels:
+            service: bulletins
+            severity: critical
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts
+        - uid: cg5zgph2791q8d
+          title: HighCPU
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 3600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                datasource:
+                    type: prometheus
+                    uid: prometheus
+                editorMode: code
+                expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{job="node_exporter",mode="idle"}[5m])))
+                instant: true
+                interval: ""
+                intervalMs: 15000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 80
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: addv2qh
+          panelId: 1
+          noDataState: OK
+          execErrState: Error
+          for: 5m
+          annotations:
+            __dashboardUid__: addv2qh
+            __panelId__: "1"
+            description: CPU usage has exceeded 80% for at least 5 minutes. Check the server workload and running processes.
+            summary: High CPU usage
+          labels:
+            service: node_exporter
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts
+        - uid: cg5zh2xr1gs8wb
+          title: HighRAM
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 3600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                datasource:
+                    type: prometheus
+                    uid: prometheus
+                editorMode: code
+                expr: 100 * (1 - node_memory_MemAvailable_bytes{job="node_exporter"} / node_memory_MemTotal_bytes{job="node_exporter"})
+                instant: true
+                interval: ""
+                intervalMs: 15000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 80
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: addv2qh
+          panelId: 3
+          noDataState: OK
+          execErrState: Error
+          for: 5m
+          annotations:
+            __dashboardUid__: addv2qh
+            __panelId__: "3"
+            description: RAM usage has exceeded 80% for at least 5 minutes. Check memory consumption by running processes.
+            summary: High RAM usage
+          labels:
+            service: node_exporter
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts
+        - uid: fg5zh9vgjjqiod
+          title: HighDiskUsage
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 3600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                datasource:
+                    type: prometheus
+                    uid: prometheus
+                editorMode: code
+                expr: 100 * (1 - node_filesystem_avail_bytes{job="node_exporter",mountpoint="/"} / node_filesystem_size_bytes{job="node_exporter",mountpoint="/"})
+                instant: true
+                interval: ""
+                intervalMs: 15000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 85
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: addv2qh
+          panelId: 4
+          noDataState: OK
+          execErrState: Error
+          for: 5m
+          annotations:
+            __dashboardUid__: addv2qh
+            __panelId__: "4"
+            description: Root filesystem usage has exceeded 85% for at least 5 minutes. Check disk space and large files.
+            summary: High disk usage
+          labels:
+            service: node_exporter
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts
+        - uid: ag5zi4u3geuwwa
+          title: HighLatency
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                editorMode: code
+                expr: "histogram_quantile(\r\n  0.95,\r\n  sum by (le) (\r\n    rate(http_server_requests_seconds_bucket{\r\n      job=\"bulletins\",\r\n      uri!~\"/actuator.*\"\r\n    }[5m])\r\n  )\r\n)"
+                instant: true
+                intervalMs: 1000
+                legendFormat: p95
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 0.5
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: addn5m4
+          panelId: 3
+          noDataState: OK
+          execErrState: Error
+          for: 5m
+          annotations:
+            __dashboardUid__: addn5m4
+            __panelId__: "3"
+            description: The 95th percentile of HTTP response time has exceeded 500 ms for at least 5 minutes. Check application performance.
+            summary: High HTTP latency
+          labels:
+            service: bulletins
+            severity: warning
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts
+        - uid: cg5ziuqlebbb4d
+          title: MetricsMissing
+          condition: C
+          data:
+            - refId: A
+              relativeTimeRange:
+                from: 21600
+                to: 0
+              datasourceUid: prometheus
+              model:
+                datasource:
+                    type: prometheus
+                    uid: prometheus
+                editorMode: code
+                exemplar: false
+                expr: "sum(\r\n  absent_over_time(process_uptime_seconds{job=\"bulletins\"}[3m])\r\n  or\r\n  absent_over_time(node_cpu_seconds_total{job=\"node_exporter\"}[3m])\r\n) or vector(0)"
+                instant: true
+                interval: ""
+                intervalMs: 15000
+                legendFormat: __auto
+                maxDataPoints: 43200
+                range: false
+                refId: A
+            - refId: C
+              queryType: expression
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          dashboardUid: adklbfz
+          panelId: 4
+          noDataState: OK
+          execErrState: Error
+          annotations:
+            __dashboardUid__: adklbfz
+            __panelId__: "4"
+            description: Metrics from the application or Node Exporter have been missing for at least 3 minutes. Check the Prometheus targets and service availability.
+            summary: Monitoring metrics are missing
+          labels:
+            service: monitoring
+            severity: critical
+          isPaused: false
+          notification_settings:
+            receiver: Mail.ru Alerts

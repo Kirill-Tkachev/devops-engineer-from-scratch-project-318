@@ -84,7 +84,8 @@ make install
 - Переменные приложения находятся в `ansible/group_vars/app/vars.yml`.
 - Переменные мониторинга находятся в `ansible/group_vars/monitoring/vars.yml`.
 - Пароли приложения и ключи доступа зашифрованы в `ansible/group_vars/app/vault.yml`.
-- Пароль администратора Grafana зашифрован в `ansible/group_vars/monitoring/vault.yml`.
+- Пароль администратора Grafana и учётные данные SMTP
+  зашифрованы в `ansible/group_vars/monitoring/vault.yml`.
 
 При изменении публичного IP виртуальной машины необходимо
 обновить Inventory.
@@ -234,8 +235,12 @@ ansible/
 │   │   │   └── grafana/
 │   │   │       ├── dashboards/
 │   │   │       │   ├── application.json
-│   │   │       │   └── infrastructure.json
+│   │   │       │   ├── infrastructure.json
+│   │   │       │   └── status-page.json
 │   │   │       └── provisioning/
+│   │   │           ├── alerting/
+│   │   │           │   ├── alert-rules.yml
+│   │   │           │   └── contact-points.yml
 │   │   │           ├── dashboards/
 │   │   │           │   └── dashboards.yml
 │   │   │           └── datasources/
@@ -259,6 +264,8 @@ ansible/
 ├── deploy.yml
 └── monitoring.yml
 assets/
+├── grafana-alert-email.png
+├── grafana-alert-firing.png
 ├── grafana-application.png
 └── grafana-infrastructure.png
 Makefile
@@ -341,8 +348,8 @@ Grafana развёрнута на сервере `observability-monitoring`
 make monitoring
 ```
 
-Источники данных и дашборды автоматически загружаются
-с помощью Grafana Provisioning.
+Источники данных, дашборды, contact points и alert rules
+автоматически загружаются с помощью Grafana Provisioning.
 
 Для обновления дашбордов необходимо изменить соответствующие
 JSON-файлы в `ansible/roles/monitoring/files/grafana/dashboards/`
@@ -390,8 +397,19 @@ Loki предварительно настроен для следующего �
 - JVM Memory — использование памяти JVM.
 - Process CPU Usage — использование CPU процессом приложения.
 - Application Uptime — время работы приложения.
+- HTTP 5xx Errors — количество серверных ошибок за последние 5 минут.
 
 ![Application dashboard](assets/grafana-application.png)
+
+### Дашборд Status Page
+
+Отображает текущее состояние сервисов:
+
+- Application Status — доступность приложения.
+- Node Exporter Status — доступность Node Exporter.
+- Active Alerts — активные алерты Grafana.
+- Metrics Missing — количество источников, метрики которых
+  отсутствуют в течение 3 минут.
 
 ### Хранение данных и конфигурации
 
@@ -410,6 +428,111 @@ Loki предварительно настроен для следующего �
 Порт 3000 временно открыт для проверки учебного проекта.
 После проверки публичный доступ необходимо ограничить.
 Для постоянного внешнего доступа рекомендуется использовать HTTPS.
+
+
+## Алертинг в Grafana
+
+Уведомления о критичных событиях отправляются по электронной
+почте через SMTP Mail.ru.
+
+### Правила алертинга
+
+| Alert rule | Условие | Длительность | Severity |
+|---|---|---|---|
+| ApplicationDown | Приложение недоступно | 1 мин | critical |
+| HighHTTP5xx | 5 и более ошибок 5xx за последние 5 минут | 1 мин | critical |
+| HighCPU | Использование CPU выше 80% | 5 мин | warning |
+| HighRAM | Использование RAM выше 80% | 5 мин | warning |
+| HighDiskUsage | Заполнение корневой файловой системы выше 85% | 5 мин | warning |
+| HighLatency | p95 времени HTTP-ответа выше 500 мс | 5 мин | warning |
+| MetricsMissing | Отсутствие метрик приложения или Node Exporter | 3 мин | critical |
+
+Правила проверяются каждую минуту и содержат лейблы
+`service` и `severity`, описание проблемы и привязку
+к соответствующим панелям дашбордов.
+
+Ошибки HTTP 5xx рассчитываются по метрике приложения
+`http_server_requests_seconds_count`.
+
+### Настройка уведомлений
+
+Contact point: `Mail.ru Alerts`.
+
+Для отправки уведомлений используется SMTP-сервер
+`smtp.mail.ru:465`.
+
+1. Создать пароль приложения в настройках безопасности Mail.ru
+   с разрешением на отправку писем.
+2. Открыть зашифрованный файл:
+
+   ```bash
+   ansible-vault edit ansible/group_vars/monitoring/vault.yml
+   ```
+
+3. Указать адрес электронной почты в переменной
+   `vault_grafana_smtp_user` и пароль приложения
+   в переменной `vault_grafana_smtp_password`.
+4. Выполнить развёртывание:
+
+   ```bash
+   make monitoring
+   ```
+
+Учётные данные SMTP передаются в контейнер Grafana
+через переменные окружения.
+
+### Управление конфигурацией
+
+Contact point и правила алертинга хранятся в директории
+`ansible/roles/monitoring/files/grafana/provisioning/alerting/`:
+
+- `contact-points.yml` — конфигурация канала уведомлений.
+- `alert-rules.yml` — правила алертинга.
+
+Конфигурация синхронизируется командой `make monitoring`
+вместе с дашбордами.
+
+### Проверка алертинга
+
+В веб-интерфейсе Grafana:
+
+- Alerting → Alert rules → Monitoring — правила алертинга.
+- Alerting → Notification configuration → Contact points —
+  канал уведомлений.
+- Dashboards → Status Page — состояние сервисов.
+
+Для проверки реального срабатывания алерта необходимо
+временно остановить контейнер приложения (требуется SSH-доступ):
+
+```bash
+ssh tkachev@81.26.179.128 'sudo docker stop bulletins'
+```
+
+Правило ApplicationDown перейдёт в состояние Pending,
+а затем в Firing. На электронную почту будет отправлено
+уведомление.
+
+При отсутствии метрик в течение 3 минут также сработает
+правило MetricsMissing.
+
+После проверки необходимо восстановить работу приложения:
+
+```bash
+ssh tkachev@81.26.179.128 'sudo docker start bulletins'
+```
+
+После восстановления сбора метрик правила возвращаются
+в состояние Normal.
+
+### Демонстрация срабатывания
+
+Срабатывание правила ApplicationDown:
+
+![ApplicationDown alert](assets/grafana-alert-firing.png)
+
+Полученное уведомление:
+
+![Email notification](assets/grafana-alert-email.png)
 
 ---
 
