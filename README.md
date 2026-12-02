@@ -24,6 +24,7 @@
 - Yandex Object Storage
 - Make
 - Nginx
+- Nginx Prometheus Exporter
 - Node Exporter
 - Spring Boot Actuator
 - rsyslog
@@ -165,7 +166,7 @@ Nginx принимает HTTP-запросы на порту 80 и переда�
 пароль зашифрован с помощью Ansible Vault.
 
 В группе безопасности сервера приложения отсутствуют
-публичные разрешающие правила для портов 9090 и 9100.
+публичные разрешающие правила для портов 9090, 9100 и 9113.
 Доступ к этим портам разрешён с сервера мониторинга.
 
 ## Проверка приложения
@@ -253,6 +254,9 @@ ansible/
 │   │   │   └── grafana.yml
 │   │   └── templates/
 │   │       └── prometheus.yml.j2
+│   ├── nginx_exporter/
+│   │   └── tasks/
+│   │       └── main.yml
 │   └── node_exporter/
 │       ├── tasks/
 │       │   └── main.yml
@@ -295,6 +299,7 @@ make monitoring
 |---|---|
 | node_exporter | 10.130.0.28:9100/metrics |
 | bulletins | 10.130.0.28:9090/actuator/prometheus |
+| nginx | 10.130.0.28:9113/metrics |
 
 Метрики собираются по внутренней сети каждые 15 секунд.
 Доступ к метрикам приложения защищён Basic Auth.
@@ -308,7 +313,7 @@ make monitoring
 up
 ```
 
-Ожидаемый результат — значение 1 для обоих источников.
+Ожидаемый результат — значение 1 для всех трёх источников.
 
 ### Хранение данных
 
@@ -384,6 +389,9 @@ Loki предварительно настроен для следующего �
 - Disk Usage — заполненность файловой системы.
 - Disk I/O — скорость чтения и записи на диск.
 - Network Traffic — входящий и исходящий сетевой трафик.
+- Nginx Request Rate — количество HTTP-запросов в секунду.
+- Nginx Connections — активные соединения и их состояния.
+- Nginx Status — доступность Nginx.
 
 ![Infrastructure dashboard](assets/grafana-infrastructure.png)
 
@@ -533,6 +541,79 @@ ssh tkachev@81.26.179.128 'sudo docker start bulletins'
 Полученное уведомление:
 
 ![Email notification](assets/grafana-alert-email.png)
+
+
+## Nginx Prometheus Exporter
+
+Экспортер развёртывается на сервере приложения в Docker-контейнере
+с помощью Ansible-роли `nginx_exporter`.
+
+Версия Docker-образа задаётся в переменных Ansible.
+Автоматический перезапуск обеспечивается политикой `unless-stopped`.
+
+### Развёртывание
+
+```bash
+make prepare
+make monitoring
+```
+
+### Источники метрик
+
+- Nginx stub_status: `http://10.130.0.28:9090/stub_status`.
+- Nginx Exporter: `http://10.130.0.28:9113/metrics`.
+
+Доступ к stub_status разрешён только серверу приложения
+и серверу мониторинга по внутренним IP-адресам.
+
+Доступ к порту 9113 разрешён только группе безопасности
+`observability-monitoring-sg`. Публичный доступ закрыт.
+
+| Метрика | Назначение |
+|---|---|
+| `nginx_http_requests_total` | Общее количество HTTP-запросов |
+| `nginx_connections_active` | Активные соединения |
+| `nginx_connections_reading` | Чтение запросов |
+| `nginx_connections_writing` | Отправка ответов |
+| `nginx_connections_waiting` | Ожидание запросов |
+| `nginx_up` | Доступность Nginx для экспортера |
+
+### Проверка
+
+Проверка stub_status с сервера мониторинга:
+
+```bash
+ssh tkachev@153.51.174.19 'curl -fsS http://10.130.0.28:9090/stub_status'
+```
+
+Проверка метрик экспортера:
+
+```bash
+ssh tkachev@153.51.174.19 'curl -fsS http://10.130.0.28:9113/metrics'
+```
+
+Проверка конфигурации Prometheus:
+
+```bash
+ssh tkachev@153.51.174.19 'sudo docker exec prometheus promtool check config /etc/prometheus/prometheus.yml'
+```
+
+В Prometheus источник `nginx` должен иметь статус UP.
+
+### Визуализация
+
+[Дашборд Infrastructure](http://153.51.174.19:3000/d/addv2qh/infrastructure)
+
+RPS рассчитывается с помощью запроса:
+
+```promql
+rate(nginx_http_requests_total{job="nginx"}[1m])
+```
+
+Метрики Nginx не содержат разбивки по кодам HTTP-ответов
+и времени обработки запросов. Эти показатели отображаются
+на дашборде Application на основе метрик Spring Boot Actuator.
+
 
 ---
 

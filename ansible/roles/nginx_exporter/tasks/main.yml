@@ -1,0 +1,11 @@
+---
+- name: Run Nginx Prometheus Exporter
+  community.docker.docker_container:
+    name: nginx-exporter
+    image: "{{ nginx_exporter_image }}"
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    command:
+      - "--nginx.scrape-uri=http://{{ app_private_ip }}:{{ app_management_port }}/stub_status"
+      - "--web.listen-address={{ app_private_ip }}:{{ nginx_exporter_port }}"

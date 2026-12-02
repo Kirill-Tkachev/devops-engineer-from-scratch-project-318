@@ -14,6 +14,8 @@ app_image: tkachevkirill/ads-board:0a00c4a97b67848cdeb59cc41a5a96d893a3f5ea
 
 app_private_ip: 10.130.0.28
 node_exporter_port: 9100
+nginx_exporter_image: nginx/nginx-prometheus-exporter:1.5.3
+nginx_exporter_port: 9113
 
 nginx_remove_default_vhost: true
 nginx_listen_ipv6: false
@@ -56,6 +58,14 @@ nginx_vhosts:
     extra_parameters: |
       auth_basic "Monitoring";
       auth_basic_user_file /etc/nginx/.htpasswd;
+
+      location = /stub_status {
+        stub_status;
+        auth_basic off;
+        allow {{ app_private_ip }};
+        allow 10.130.0.33;
+        deny all;
+      }
 
       location = /actuator/health {
         proxy_pass http://127.0.0.1:{{ app_management_port }};

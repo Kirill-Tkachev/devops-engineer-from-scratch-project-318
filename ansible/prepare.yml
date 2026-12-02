@@ -7,6 +7,7 @@
     - geerlingguy.docker
     - node_exporter
     - geerlingguy.nginx
+    - nginx_exporter
 
   tasks:
     - name: Install supporting packages
