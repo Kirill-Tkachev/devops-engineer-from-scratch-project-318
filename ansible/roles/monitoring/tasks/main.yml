@@ -12,5 +12,8 @@
 - name: Deploy Prometheus
   ansible.builtin.import_tasks: prometheus.yml
 
+- name: Deploy Loki
+  ansible.builtin.import_tasks: loki.yml
+
 - name: Deploy Grafana
   ansible.builtin.import_tasks: grafana.yml

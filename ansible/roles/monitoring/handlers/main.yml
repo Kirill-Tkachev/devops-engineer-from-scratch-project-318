@@ -4,3 +4,6 @@
 
 - name: Restart Grafana
   ansible.builtin.command: docker restart grafana
+
+- name: Restart Loki
+  ansible.builtin.command: docker restart loki

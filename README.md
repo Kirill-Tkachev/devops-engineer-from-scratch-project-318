@@ -30,6 +30,8 @@
 - rsyslog
 - Prometheus
 - Grafana
+- Loki
+- Promtail
 
 ## Приложение
 
@@ -93,15 +95,9 @@ make install
 
 ## Использование
 
-### Подготовка сервера
-
 ```bash
+make monitoring
 make prepare
-```
-
-### Развёртывание приложения
-
-```bash
 make deploy
 ```
 
@@ -237,6 +233,7 @@ ansible/
 │   │   │       ├── dashboards/
 │   │   │       │   ├── application.json
 │   │   │       │   ├── infrastructure.json
+│   │   │       │   ├── logs.json
 │   │   │       │   └── status-page.json
 │   │   │       └── provisioning/
 │   │   │           ├── alerting/
@@ -251,17 +248,26 @@ ansible/
 │   │   ├── tasks/
 │   │   │   ├── main.yml
 │   │   │   ├── prometheus.yml
+│   │   │   ├── loki.yml
 │   │   │   └── grafana.yml
 │   │   └── templates/
-│   │       └── prometheus.yml.j2
+│   │       ├── prometheus.yml.j2
+│   │       └── loki.yml.j2
 │   ├── nginx_exporter/
 │   │   └── tasks/
 │   │       └── main.yml
-│   └── node_exporter/
+│   ├── node_exporter/
+│   │   ├── tasks/
+│   │   │   └── main.yml
+│   │   └── handlers/
+│   │       └── main.yml
+│   └── promtail/
+│       ├── handlers/
+│       │   └── main.yml
 │       ├── tasks/
 │       │   └── main.yml
-│       └── handlers/
-│           └── main.yml
+│       └── templates/
+│           └── promtail.yml.j2
 ├── inventory.ini
 ├── requirements.yml
 ├── prepare.yml
@@ -271,7 +277,8 @@ assets/
 ├── grafana-alert-email.png
 ├── grafana-alert-firing.png
 ├── grafana-application.png
-└── grafana-infrastructure.png
+├── grafana-infrastructure.png
+└── grafana-logs.png
 Makefile
 README.md
 ```
@@ -280,12 +287,6 @@ README.md
 
 Prometheus развёрнут на отдельной виртуальной машине
 в Yandex Cloud с помощью Docker и Ansible.
-
-### Развёртывание
-
-```bash
-make monitoring
-```
 
 ### Веб-интерфейс
 
@@ -347,11 +348,7 @@ changed=0 unreachable=0 failed=0
 Grafana развёрнута на сервере `observability-monitoring`
 в отдельном Docker-контейнере с помощью Ansible-роли `monitoring`.
 
-### Развёртывание и обновление
-
-```bash
-make monitoring
-```
+### Управление конфигурацией
 
 Источники данных, дашборды, contact points и alert rules
 автоматически загружаются с помощью Grafana Provisioning.
@@ -377,7 +374,7 @@ JSON-файлы в `ansible/roles/monitoring/files/grafana/dashboards/`
 | Loki | http://loki:3100 | Логи |
 
 Prometheus используется как источник данных по умолчанию.
-Loki предварительно настроен для следующего этапа проекта.
+Loki используется для централизованного сбора и анализа логов.
 
 ### Дашборд Infrastructure
 
@@ -427,11 +424,6 @@ Loki предварительно настроен для следующего �
 - Docker-сеть: `monitoring`.
 
 ### Безопасность
-
-Пароль администратора Grafana хранится в Ansible Vault.
-
-Для проверяющего создан отдельный пользователь `reviewer`
-с ролью Viewer, без административных прав.
 
 Порт 3000 временно открыт для проверки учебного проекта.
 После проверки публичный доступ необходимо ограничить.
@@ -551,13 +543,6 @@ ssh tkachev@81.26.179.128 'sudo docker start bulletins'
 Версия Docker-образа задаётся в переменных Ansible.
 Автоматический перезапуск обеспечивается политикой `unless-stopped`.
 
-### Развёртывание
-
-```bash
-make prepare
-make monitoring
-```
-
 ### Источники метрик
 
 - Nginx stub_status: `http://10.130.0.28:9090/stub_status`.
@@ -614,6 +599,71 @@ rate(nginx_http_requests_total{job="nginx"}[1m])
 и времени обработки запросов. Эти показатели отображаются
 на дашборде Application на основе метрик Spring Boot Actuator.
 
+
+## Централизованное логирование (Promtail + Loki)
+
+Promtail развёртывается на сервере приложения с помощью
+Ansible-роли `promtail`, Loki — на сервере мониторинга
+с помощью роли `monitoring`.
+
+Оба компонента работают в Docker-контейнерах с политикой
+перезапуска `unless-stopped`.
+
+Конфигурации шаблонизируются через Ansible.
+Данные Loki хранятся в Docker volume `loki-data`,
+позиции чтения логов Promtail — в `promtail-data`.
+
+### Источники логов
+
+| Job | Источник |
+|---|---|
+| `bulletins` | JSON-логи контейнера приложения |
+| `nginx_access` | `/var/log/nginx/access.log` |
+| `nginx_error` | `/var/log/nginx/error.json` |
+
+Для фильтрации используются лейблы `job`, `env`, `app`, `host`.
+
+Loki доступен по внутреннему адресу `10.130.0.33:3100`.
+Входящий трафик на порт 3100 разрешён группе безопасности
+`observability-app-sg`. Публичный доступ закрыт.
+
+### Проверка
+
+Проверка готовности Loki с сервера приложения:
+
+```bash
+ssh tkachev@81.26.179.128 'curl -fsS http://10.130.0.33:3100/ready'
+```
+
+Проверка источников логов:
+
+```bash
+ssh tkachev@81.26.179.128 'curl -fsS http://10.130.0.33:3100/loki/api/v1/label/job/values'
+```
+
+Для end-to-end проверки выполняется тестовый HTTP-запрос:
+
+```bash
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' \
+  http://81.26.179.128/hexlet-loki-test-$(date +%s)
+```
+
+Поиск тестовой записи в Grafana Explore:
+
+```logql
+{job="nginx_access"} |= "hexlet-loki-test-"
+```
+
+### Визуализация
+
+[Дашборд Logs](http://153.51.174.19:3000/d/ad98n8h/logs)
+
+- Nginx HTTP 5xx — количество серверных ошибок за 5 минут.
+- Nginx Request Latency (p95) — 95-й перцентиль времени обработки
+  HTTP-запросов на основе access-логов Nginx.
+- Request Logs by URI — поиск HTTP-запросов по URI, например `/api/bulletins/8`.
+
+![Grafana Logs](assets/grafana-logs.png)
 
 ---
 

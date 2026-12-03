@@ -26,3 +26,8 @@ grafana_admin_user: admin
 
 grafana_smtp_host: "smtp.mail.ru:465"
 grafana_smtp_from_name: "Grafana Alerts"
+
+monitoring_private_ip: 10.130.0.33
+
+loki_image: grafana/loki:3.7.8
+loki_port: 3100

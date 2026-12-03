@@ -1,0 +1,44 @@
+---
+- name: Create Promtail configuration directory
+  ansible.builtin.file:
+    path: /opt/promtail/config
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure Promtail
+  ansible.builtin.template:
+    src: promtail.yml.j2
+    dest: /opt/promtail/config/promtail.yml
+    mode: "0644"
+  notify: Restart Promtail
+
+- name: Create Promtail data volume
+  community.docker.docker_volume:
+    name: promtail-data
+    state: present
+
+- name: Validate Promtail configuration
+  ansible.builtin.command: >
+    docker run --rm
+    -v /opt/promtail/config:/etc/promtail:ro
+    {{ promtail_image }}
+    -config.file=/etc/promtail/promtail.yml
+    -check-syntax
+  changed_when: false
+
+- name: Run Promtail container
+  community.docker.docker_container:
+    name: promtail
+    image: "{{ promtail_image }}"
+    state: started
+    restart_policy: unless-stopped
+    user: "0:0"
+    volumes:
+      - "/opt/promtail/config:/etc/promtail:ro"
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "/var/log/nginx:/var/log/nginx:ro"
+      - "promtail-data:/var/lib/promtail"
+    command:
+      - "-config.file=/etc/promtail/promtail.yml"

@@ -39,6 +39,8 @@ app_http_port: 8080
 app_management_port: 9090
 metrics_user: monitoring
 
+promtail_image: grafana/promtail:3.6.11
+
 nginx_vhosts:
   - listen: "80"
     server_name: "_"

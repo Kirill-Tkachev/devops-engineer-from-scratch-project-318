@@ -8,6 +8,7 @@
     - node_exporter
     - geerlingguy.nginx
     - nginx_exporter
+    - promtail
 
   tasks:
     - name: Install supporting packages

@@ -1,0 +1,3 @@
+---
+- name: Restart Promtail
+  ansible.builtin.command: docker restart promtail

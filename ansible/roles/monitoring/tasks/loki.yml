@@ -1,0 +1,45 @@
+---
+- name: Create Loki configuration directory
+  ansible.builtin.file:
+    path: /opt/loki/config
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure Loki
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: /opt/loki/config/loki.yml
+    mode: "0644"
+  notify: Restart Loki
+
+- name: Create Loki data volume
+  community.docker.docker_volume:
+    name: loki-data
+    state: present
+
+- name: Validate Loki configuration
+  ansible.builtin.command: >
+    docker run --rm
+    -v /opt/loki/config:/etc/loki:ro
+    {{ loki_image }}
+    -config.file=/etc/loki/loki.yml
+    -verify-config=true
+  changed_when: false
+
+- name: Run Loki container
+  community.docker.docker_container:
+    name: loki
+    image: "{{ loki_image }}"
+    state: started
+    restart_policy: unless-stopped
+    published_ports:
+      - "{{ monitoring_private_ip }}:{{ loki_port }}:{{ loki_port }}"
+    networks:
+      - name: monitoring
+    volumes:
+      - "/opt/loki/config:/etc/loki:ro"
+      - "loki-data:/loki"
+    command:
+      - "-config.file=/etc/loki/loki.yml"
