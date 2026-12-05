@@ -7,7 +7,7 @@ PROMETHEUS_URL ?= http://153.51.174.19:9090
 GRAFANA_URL ?= http://153.51.174.19:3000
 
 install:
-	ansible-galaxy install -r ansible/requirements.yml
+	ansible-galaxy install -r requirements.yml
 
 prepare:
 	ansible-playbook -i ansible/inventory.ini ansible/playbooks/prepare.yml --ask-vault-pass
