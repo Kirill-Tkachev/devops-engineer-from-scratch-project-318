@@ -28,8 +28,8 @@
         state: started
         restart_policy: unless-stopped
         published_ports:
-          - "127.0.0.1:8080:8080"
-          - "127.0.0.1:9090:9090"
+          - "127.0.0.1:{{ app_http_port }}:8080"
+          - "127.0.0.1:{{ app_management_port }}:9090"
         volumes:
           - "/opt/bulletins/root.crt:/certs/root.crt:ro"
         env:
@@ -43,4 +43,3 @@
           STORAGE_S3_ACCESSKEY: "{{ vault_app_s3_access_key }}"
           STORAGE_S3_SECRETKEY: "{{ vault_app_s3_secret_key }}"
       no_log: true
-      

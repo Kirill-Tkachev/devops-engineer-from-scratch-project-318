@@ -65,7 +65,7 @@ nginx_vhosts:
         stub_status;
         auth_basic off;
         allow {{ app_private_ip }};
-        allow 10.130.0.33;
+        allow {{ hostvars['observability-monitoring'].monitoring_private_ip }};
         deny all;
       }
 

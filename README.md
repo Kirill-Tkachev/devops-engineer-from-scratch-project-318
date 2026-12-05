@@ -14,6 +14,7 @@
 - Ubuntu 24.04 LTS
 - Ansible
 - Ansible Vault
+- Ansible Lint
 - Docker
 - Docker Hub
 - GitHub Actions
@@ -35,8 +36,6 @@
 
 ## Приложение
 
-Адрес приложения: http://81.26.179.128
-
 Исходный код приложения:
 https://github.com/Kirill-Tkachev/project-devops-deploy
 
@@ -46,54 +45,191 @@ Docker-образ: `tkachevkirill/ads-board`
 
 ## Инфраструктура
 
-- Виртуальная машина `observability-app`.
-- Виртуальная машина `observability-monitoring`.
-- Кластер PostgreSQL `observability-db`.
-- Бакет `hexlet-bulletins-observability-tkachev`.
+Для развёртывания необходимо создать в Yandex Cloud:
 
-Виртуальные машины и PostgreSQL находятся в одной облачной сети.
-База данных не имеет публичного доступа.
-Подключение к PostgreSQL осуществляется по TLS.
+- ВМ `observability-app` и `observability-monitoring` (Ubuntu 24.04 LTS) с публичными IP-адресами.
+- Кластер PostgreSQL 17 `observability-db`, базу данных и пользователя приложения.
+- Бакет Object Storage `hexlet-bulletins-observability-tkachev`.
+- Сервисный аккаунт с доступом к бакету и статический ключ доступа.
+- Группы безопасности для виртуальных машин и PostgreSQL.
 
-Доступ к Object Storage осуществляется через отдельный сервисный аккаунт.
+ВМ и PostgreSQL находятся в одной облачной сети. База данных не имеет публичного доступа.
+Подключение к PostgreSQL осуществляется по TLS с проверкой сертификата.
+
+### Сетевые адреса
+
+| Сервер | Публичный IP | Внутренний IP |
+|---|---|---|
+| observability-app | 81.26.179.128 | 10.130.0.28 |
+| observability-monitoring | 153.51.174.19 | 10.130.0.33 |
+
+### Порты и сервисы
+
+| Сервис | Сервер | Порт | Доступ |
+|---|---|---:|---|
+| SSH | Обе ВМ | 22 | IP администратора |
+| Nginx | app | 80 | Публичный |
+| Spring Boot | app | 8080 | Localhost |
+| Actuator и Nginx stub_status | app | 9090 | С серверов приложения и мониторинга; Actuator защищён Basic Auth |
+| Node Exporter | app | 9100 | Из внутренней сети мониторинга |
+| Nginx Exporter | app | 9113 | Из внутренней сети мониторинга |
+| PostgreSQL | observability-db | 6432 | С сервера приложения по внутренней сети |
+| Prometheus | monitoring | 9090 | Публичный для проверки проекта |
+| Grafana | monitoring | 3000 | Публичный для проверяющего |
+| Loki | monitoring | 3100 | С сервера приложения по внутренней сети |
+| Object Storage | Yandex Cloud | 443 | Исходящий HTTPS с сервера приложения |
+| SMTP Mail.ru | Mail.ru | 465 | Исходящие уведомления с сервера мониторинга |
+
+При создании групп безопасности разрешить SSH только с IP администратора,
+HTTP к приложению, доступ к Prometheus и Grafana для проверки проекта.
+Разрешить мониторингу входящий доступ к портам 9090, 9100 и 9113 на сервере приложения,
+а приложению — к порту 3100 на сервере мониторинга и порту 6432 PostgreSQL.
+Не открывать публичный доступ к внутренним портам.
+
+После проверки проекта публичный доступ к Prometheus и Grafana следует ограничить.
+Для постоянного внешнего доступа рекомендуется HTTPS.
+
+### URL и канал оповещений
+
+- Приложение: http://81.26.179.128
+- REST API: http://81.26.179.128/api/bulletins
+- [Prometheus](http://153.51.174.19:9090/graph)
+- [Prometheus Targets](http://153.51.174.19:9090/targets)
+- [Prometheus Alerts](http://153.51.174.19:9090/alerts)
+- [Grafana](http://153.51.174.19:3000)
+- Loki: http://10.130.0.33:3100 (внутренняя сеть)
+
+Отдельный домен не используется. Канал оповещений — электронная почта
+через `smtp.mail.ru:465`, contact point `Mail.ru Alerts`.
 
 ## Установка
 
 ### Требования
 
-- Git
-- Ansible
-- Make
-- SSH-доступ к серверу
-- Пароль Ansible Vault
-- Предварительно созданные облачные ресурсы
+На управляющей машине необходимы Git, Ansible, Ansible Lint, Make, curl,
+SSH-клиент и пароль Ansible Vault.
 
-### Клонирование репозитория
+При установке в Ubuntu / WSL:
+
+```bash
+sudo apt update
+sudo apt install git make curl openssh-client pipx
+pipx ensurepath
+```
+
+После открытия нового терминала, если Ansible и линтер ещё не установлены:
+
+```bash
+pipx install ansible
+pipx inject ansible ansible-lint --include-apps
+```
+
+### Подготовка SSH
+
+Если SSH-ключ отсутствует, создать его:
+
+```bash
+ssh-keygen -t ed25519
+```
+
+Публичный ключ `~/.ssh/id_ed25519.pub` добавить при создании обеих виртуальных машин.
+Запустить SSH Agent и добавить приватный ключ:
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/id_ed25519
+```
+
+### Клонирование репозитория и установка зависимостей
+
+Для самостоятельного развёртывания можно создать fork данного репозитория
+и клонировать его. Для проверки текущего проекта:
 
 ```bash
 git clone https://github.com/Kirill-Tkachev/devops-engineer-from-scratch-project-318.git
 cd devops-engineer-from-scratch-project-318
-```
-
-### Установка зависимостей Ansible
-
-```bash
 make install
 ```
 
-### Настройка
+Для развёртывания используется готовый Docker-образ приложения.
+Отдельная сборка приложения не требуется. Для изменения приложения можно
+создать fork его исходного репозитория, собрать свой образ и указать его
+в переменной `app_image`.
 
-- Адреса серверов и SSH-пользователи указаны в `ansible/inventory.ini`.
-- Переменные приложения находятся в `ansible/group_vars/app/vars.yml`.
-- Переменные мониторинга находятся в `ansible/group_vars/monitoring/vars.yml`.
-- Пароли приложения и ключи доступа зашифрованы в `ansible/group_vars/app/vault.yml`.
-- Пароль администратора Grafana и учётные данные SMTP
-  зашифрованы в `ansible/group_vars/monitoring/vault.yml`.
+### Настройка переменных
 
-При изменении публичного IP виртуальной машины необходимо
-обновить Inventory.
+- `ansible/inventory.ini` — публичные IP-адреса ВМ и SSH-пользователи.
+- `ansible/group_vars/app/vars.yml` — внутренний IP, Docker-образ приложения,
+  профиль, параметры PostgreSQL, Object Storage, Nginx и экспортеров.
+- `ansible/group_vars/monitoring/vars.yml` — внутренний IP, порты и настройки
+  Prometheus, Grafana, Loki и SMTP.
+
+При самостоятельном развёртывании указать параметры созданных ресурсов в этих файлах.
+При изменении публичных адресов или портов мониторинга также обновить
+URL по умолчанию в Makefile или переопределить их при запуске smoke-тестов.
+
+### Ansible Vault
+
+Чувствительные данные хранятся в зашифрованных файлах.
+
+`ansible/group_vars/app/vault.yml`:
+
+| Переменная | Назначение |
+|---|---|
+| `vault_app_db_password` | Пароль PostgreSQL |
+| `vault_app_s3_access_key` | Ключ доступа к Object Storage |
+| `vault_app_s3_secret_key` | Секретный ключ Object Storage |
+| `vault_metrics_password` | Пароль доступа к метрикам |
+
+`ansible/group_vars/monitoring/vault.yml`:
+
+| Переменная | Назначение |
+|---|---|
+| `vault_grafana_admin_password` | Пароль администратора Grafana |
+| `vault_grafana_smtp_user` | Учётная запись SMTP |
+| `vault_grafana_smtp_password` | Пароль приложения Mail.ru |
+
+Если известен пароль существующего Vault:
+
+```bash
+ansible-vault edit ansible/group_vars/app/vault.yml
+ansible-vault edit ansible/group_vars/monitoring/vault.yml
+```
+
+Для собственной инфраструктуры без доступа к существующему Vault
+в своей копии репозитория переместить старые зашифрованные файлы за пределы
+рабочего дерева и создать новые с теми же именами переменных:
+
+```bash
+ansible-vault create ansible/group_vars/app/vault.yml
+ansible-vault create ansible/group_vars/monitoring/vault.yml
+```
+
+Использовать один пароль Vault для обоих файлов. Не сохранять в репозитории
+незашифрованные секреты и пароль Vault.
+
+### Переменные окружения приложения
+
+Переменные передаются в Docker-контейнер через `ansible/deploy.yml`.
+
+| Переменная | Назначение |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | Профиль приложения |
+| `SPRING_DATASOURCE_URL` | URL подключения к PostgreSQL |
+| `SPRING_DATASOURCE_USERNAME` | Пользователь PostgreSQL |
+| `SPRING_DATASOURCE_PASSWORD` | Пароль PostgreSQL |
+| `STORAGE_S3_BUCKET` | Название бакета |
+| `STORAGE_S3_REGION` | Регион Object Storage |
+| `STORAGE_S3_ENDPOINT` | Адрес Object Storage |
+| `STORAGE_S3_ACCESSKEY` | Ключ доступа |
+| `STORAGE_S3_SECRETKEY` | Секретный ключ |
+
+Настройки администратора Grafana и SMTP передаются через переменные окружения
+контейнера Grafana. Значения определяются в переменных Ansible и Vault.
 
 ## Использование
+
+Последовательность развёртывания:
 
 ```bash
 make monitoring
@@ -101,7 +237,48 @@ make prepare
 make deploy
 ```
 
+- `make monitoring` — подготовка ВМ мониторинга и развёртывание Prometheus, Grafana и Loki.
+- `make prepare` — подготовка ВМ приложения: Docker, Nginx, экспортеры и Promtail.
+- `make deploy` — запуск приложения.
+
 При выполнении плейбуков необходимо ввести пароль Ansible Vault.
+
+### Автоматические проверки
+
+| Команда | Назначение |
+|---|---|
+| `make lint` | Проверка Ansible-кода |
+| `make smoke` | Проверка доступности ВМ и сервисов |
+| `make test` | Запуск lint и smoke-тестов |
+
+```bash
+make test
+```
+
+Smoke-тесты проверяют SSH-доступ к обеим ВМ, HTTP-доступность frontend,
+REST API, Prometheus и Grafana. Ansible Lint проходит профиль production
+без ошибок и предупреждений. Из проверки исключены зашифрованные файлы
+Vault и конфигурация Grafana Provisioning (это не Ansible-код).
+
+### Ручная проверка
+
+- Открыть приложение и убедиться, что объявления и изображения загружаются.
+- В Prometheus Targets проверить статус UP у всех трёх источников метрик.
+- В Grafana проверить дашборды Infrastructure, Application, Status Page и Logs,
+  а также состояние правил алертинга.
+
+Проверки доступности сервисов, метрик и логов выполнены успешно.
+Команды для проверки Loki и ручного вызова алерта приведены ниже.
+
+### Идемпотентность
+
+При повторном выполнении плейбуков получены результаты:
+
+| Плейбук | changed | unreachable | failed |
+|---|---:|---:|---:|
+| `make prepare` | 0 | 0 | 0 |
+| `make deploy` | 0 | 0 | 0 |
+| `make monitoring` | 0 | 0 | 0 |
 
 ## Системные метрики (Node Exporter)
 
@@ -146,78 +323,27 @@ Node Exporter прослушивает внутренний IP виртуаль�
 | `http_server_requests_seconds_sum` | Суммарная продолжительность запросов |
 | `http_server_requests_seconds_bucket` | Распределение запросов по времени ответа |
 
-## Reverse proxy и доступ к метрикам
+## Reverse proxy и проверка приложения
 
-Nginx принимает HTTP-запросы на порту 80 и передаёт
-их приложению на 127.0.0.1:8080.
+Nginx принимает публичные HTTP-запросы на порту 80 и проксирует
+их приложению на `127.0.0.1:8080`. Actuator доступен из внутренней сети
+по порту 9090 с Basic Auth. Имя пользователя задано в переменных Ansible,
+пароль хранится в Vault.
 
-| Сервис | Адрес | Доступ |
-|---|---|---|
-| Приложение | http://81.26.179.128 | Публичный |
-| Node Exporter | http://10.130.0.28:9100/metrics | Внутренняя сеть |
-| Actuator Health | http://10.130.0.28:9090/actuator/health | Basic Auth |
-| Actuator Prometheus | http://10.130.0.28:9090/actuator/prometheus | Basic Auth |
-
-Имя пользователя мониторинга хранится в vars.yml,
-пароль зашифрован с помощью Ansible Vault.
-
-В группе безопасности сервера приложения отсутствуют
-публичные разрешающие правила для портов 9090, 9100 и 9113.
-Доступ к этим портам разрешён с сервера мониторинга.
-
-## Проверка приложения
-
-Проверка HTTP-доступности:
-
-```bash
-curl -I http://81.26.179.128
-```
-
-Проверка состояния приложения:
+Проверка состояния приложения и метрик:
 
 ```bash
 ssh -t tkachev@81.26.179.128 'curl -fsS -u monitoring http://10.130.0.28:9090/actuator/health'
-```
-
-Проверка метрик приложения:
-
-```bash
 ssh -t tkachev@81.26.179.128 'curl -fsS -u monitoring http://10.130.0.28:9090/actuator/prometheus'
 ```
 
-## Логирование
-
-| Журнал | Формат |
-|---|---|
-| /var/log/nginx/access.log | JSON |
-| /var/log/nginx/error.log | Текстовый |
-| /var/log/nginx/error.json | JSON через rsyslog |
-| Docker logs bulletins | JSON |
-
-Просмотр HTTP-запросов:
-
-```bash
-ssh tkachev@81.26.179.128 'sudo tail -n 5 /var/log/nginx/access.log'
-```
-
-Просмотр ошибок Nginx:
-
-```bash
-ssh tkachev@81.26.179.128 'sudo tail -n 5 /var/log/nginx/error.json'
-```
-
-Просмотр логов приложения:
-
-```bash
-ssh tkachev@81.26.179.128 'sudo docker logs --tail 20 bulletins'
-```
+HTTP-доступность frontend и REST API проверяется командой `make smoke`.
 
 ## Структура проекта
 
 ```text
 ansible/
 ├── files/
-│   └── nginx-error-json.conf
 ├── group_vars/
 │   ├── app/
 │   │   ├── vars.yml
@@ -227,47 +353,9 @@ ansible/
 │       └── vault.yml
 ├── roles/
 │   ├── monitoring/
-│   │   ├── files/
-│   │   │   ├── alert.rules.yml
-│   │   │   └── grafana/
-│   │   │       ├── dashboards/
-│   │   │       │   ├── application.json
-│   │   │       │   ├── infrastructure.json
-│   │   │       │   ├── logs.json
-│   │   │       │   └── status-page.json
-│   │   │       └── provisioning/
-│   │   │           ├── alerting/
-│   │   │           │   ├── alert-rules.yml
-│   │   │           │   └── contact-points.yml
-│   │   │           ├── dashboards/
-│   │   │           │   └── dashboards.yml
-│   │   │           └── datasources/
-│   │   │               └── datasources.yml
-│   │   ├── handlers/
-│   │   │   └── main.yml
-│   │   ├── tasks/
-│   │   │   ├── main.yml
-│   │   │   ├── prometheus.yml
-│   │   │   ├── loki.yml
-│   │   │   └── grafana.yml
-│   │   └── templates/
-│   │       ├── prometheus.yml.j2
-│   │       └── loki.yml.j2
 │   ├── nginx_exporter/
-│   │   └── tasks/
-│   │       └── main.yml
 │   ├── node_exporter/
-│   │   ├── tasks/
-│   │   │   └── main.yml
-│   │   └── handlers/
-│   │       └── main.yml
 │   └── promtail/
-│       ├── handlers/
-│       │   └── main.yml
-│       ├── tasks/
-│       │   └── main.yml
-│       └── templates/
-│           └── promtail.yml.j2
 ├── inventory.ini
 ├── requirements.yml
 ├── prepare.yml
@@ -279,6 +367,7 @@ assets/
 ├── grafana-application.png
 ├── grafana-infrastructure.png
 └── grafana-logs.png
+.ansible-lint
 Makefile
 README.md
 ```
@@ -287,12 +376,6 @@ README.md
 
 Prometheus развёрнут на отдельной виртуальной машине
 в Yandex Cloud с помощью Docker и Ansible.
-
-### Веб-интерфейс
-
-- [Prometheus](http://153.51.174.19:9090/graph)
-- [Targets](http://153.51.174.19:9090/targets)
-- [Alerts](http://153.51.174.19:9090/alerts)
 
 ### Источники метрик
 
@@ -327,22 +410,6 @@ up
 Правило `TargetDown` переходит в состояние Firing,
 если условие `up == 0` сохраняется в течение одной минуты.
 
-### Идемпотентность
-
-Повторное выполнение `make monitoring` не изменяет
-состояние настроенной инфраструктуры:
-
-```text
-changed=0 unreachable=0 failed=0
-```
-
-### Безопасность
-
-Доступ к SSH ограничен IP-адресом администратора.
-Порт 9090 временно открыт для проверки учебного проекта.
-После проверки публичный доступ необходимо ограничить.
-
-
 ## Визуализация метрик (Grafana)
 
 Grafana развёрнута на сервере `observability-monitoring`
@@ -359,12 +426,9 @@ JSON-файлы в `ansible/roles/monitoring/files/grafana/dashboards/`
 
 ### Веб-интерфейс
 
-- [Grafana](http://153.51.174.19:3000)
-- Логин для проверяющего: `reviewer`
-- Роль: `Viewer`
-
-Пароль передаётся отдельно и не хранится в открытом виде
-в репозитории.
+Логин для проверяющего в текущем развёртывании: `reviewer`, роль: `Viewer`.
+Пароль передаётся отдельно. При самостоятельном развёртывании создать
+своего пользователя с ролью Viewer в интерфейсе Grafana.
 
 ### Источники данных
 
@@ -423,17 +487,7 @@ Loki используется для централизованного сбор
 - JSON-файлы дашбордов: `/opt/grafana/dashboards`.
 - Docker-сеть: `monitoring`.
 
-### Безопасность
-
-Порт 3000 временно открыт для проверки учебного проекта.
-После проверки публичный доступ необходимо ограничить.
-Для постоянного внешнего доступа рекомендуется использовать HTTPS.
-
-
 ## Алертинг в Grafana
-
-Уведомления о критичных событиях отправляются по электронной
-почте через SMTP Mail.ru.
 
 ### Правила алертинга
 
@@ -456,30 +510,13 @@ Loki используется для централизованного сбор
 
 ### Настройка уведомлений
 
-Contact point: `Mail.ru Alerts`.
-
-Для отправки уведомлений используется SMTP-сервер
-`smtp.mail.ru:465`.
-
 1. Создать пароль приложения в настройках безопасности Mail.ru
    с разрешением на отправку писем.
-2. Открыть зашифрованный файл:
-
-   ```bash
-   ansible-vault edit ansible/group_vars/monitoring/vault.yml
-   ```
-
-3. Указать адрес электронной почты в переменной
-   `vault_grafana_smtp_user` и пароль приложения
-   в переменной `vault_grafana_smtp_password`.
-4. Выполнить развёртывание:
-
-   ```bash
-   make monitoring
-   ```
-
-Учётные данные SMTP передаются в контейнер Grafana
-через переменные окружения.
+2. Указать учётную запись SMTP и пароль приложения в переменных
+   `vault_grafana_smtp_user` и `vault_grafana_smtp_password`.
+3. При самостоятельном развёртывании указать адрес получателя
+   в файле `ansible/roles/monitoring/files/grafana/provisioning/alerting/contact-points.yml`.
+4. Выполнить `make monitoring`.
 
 ### Управление конфигурацией
 
@@ -501,8 +538,9 @@ Contact point и правила алертинга хранятся в дире�
   канал уведомлений.
 - Dashboards → Status Page — состояние сервисов.
 
-Для проверки реального срабатывания алерта необходимо
-временно остановить контейнер приложения (требуется SSH-доступ):
+Для проверки реального срабатывания алерта в учебной инфраструктуре
+можно временно остановить контейнер приложения (требуется SSH-доступ;
+приложение будет недоступно до его повторного запуска):
 
 ```bash
 ssh tkachev@81.26.179.128 'sudo docker stop bulletins'
@@ -533,7 +571,6 @@ ssh tkachev@81.26.179.128 'sudo docker start bulletins'
 Полученное уведомление:
 
 ![Email notification](assets/grafana-alert-email.png)
-
 
 ## Nginx Prometheus Exporter
 
@@ -599,7 +636,6 @@ rate(nginx_http_requests_total{job="nginx"}[1m])
 и времени обработки запросов. Эти показатели отображаются
 на дашборде Application на основе метрик Spring Boot Actuator.
 
-
 ## Централизованное логирование (Promtail + Loki)
 
 Promtail развёртывается на сервере приложения с помощью
@@ -627,6 +663,17 @@ Loki доступен по внутреннему адресу `10.130.0.33:3100
 Входящий трафик на порт 3100 разрешён группе безопасности
 `observability-app-sg`. Публичный доступ закрыт.
 
+### Локальная диагностика
+
+Логи приложения и access-логи Nginx записываются в JSON.
+Текстовые error-логи Nginx преобразуются в JSON через rsyslog.
+
+```bash
+ssh tkachev@81.26.179.128 'sudo docker logs --tail 20 bulletins'
+ssh tkachev@81.26.179.128 'sudo tail -n 5 /var/log/nginx/access.log'
+ssh tkachev@81.26.179.128 'sudo tail -n 5 /var/log/nginx/error.json'
+```
+
 ### Проверка
 
 Проверка готовности Loki с сервера приложения:
@@ -648,7 +695,7 @@ curl -sS -o /dev/null -w 'HTTP %{http_code}\n' \
   http://81.26.179.128/hexlet-loki-test-$(date +%s)
 ```
 
-Поиск тестовой записи в Grafana Explore:
+Ожидается HTTP 404 для тестового URI. Найти соответствующую запись в Grafana Explore:
 
 ```logql
 {job="nginx_access"} |= "hexlet-loki-test-"

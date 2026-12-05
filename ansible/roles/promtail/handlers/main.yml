@@ -1,3 +1,4 @@
 ---
 - name: Restart Promtail
   ansible.builtin.command: docker restart promtail
+  changed_when: true
