@@ -210,7 +210,7 @@ ansible-vault create ansible/group_vars/monitoring/vault.yml
 
 ### Переменные окружения приложения
 
-Переменные передаются в Docker-контейнер через `ansible/deploy.yml`.
+Переменные передаются в Docker-контейнер через `ansible/playbooks/deploy.yml`.
 
 | Переменная | Назначение |
 |---|---|
@@ -343,7 +343,6 @@ HTTP-доступность frontend и REST API проверяется кома
 
 ```text
 ansible/
-├── files/
 ├── group_vars/
 │   ├── app/
 │   │   ├── vars.yml
@@ -351,16 +350,20 @@ ansible/
 │   └── monitoring/
 │       ├── vars.yml
 │       └── vault.yml
+├── playbooks/
+│   ├── files/
+│   │   └── nginx-error-json.conf
+│   ├── prepare.yml
+│   ├── deploy.yml
+│   └── monitoring.yml
 ├── roles/
 │   ├── monitoring/
 │   ├── nginx_exporter/
 │   ├── node_exporter/
 │   └── promtail/
+├── ansible.cfg
 ├── inventory.ini
-├── requirements.yml
-├── prepare.yml
-├── deploy.yml
-└── monitoring.yml
+└── requirements.yml
 assets/
 ├── grafana-alert-email.png
 ├── grafana-alert-firing.png
@@ -368,6 +371,7 @@ assets/
 ├── grafana-infrastructure.png
 └── grafana-logs.png
 .ansible-lint
+.gitignore
 Makefile
 README.md
 ```

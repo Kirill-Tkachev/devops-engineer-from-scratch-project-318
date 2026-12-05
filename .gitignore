@@ -1,0 +1,15 @@
+# Ansible
+*.retry
+.ansible/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.vault_pass
+.vault_password
+.vault-password
+vault-password.txt
+
+# Temporary files
+*.log

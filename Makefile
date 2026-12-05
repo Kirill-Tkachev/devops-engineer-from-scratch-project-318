@@ -1,5 +1,7 @@
 .PHONY: install prepare deploy monitoring lint smoke test
 
+export ANSIBLE_CONFIG := $(CURDIR)/ansible/ansible.cfg
+
 APP_URL ?= http://81.26.179.128
 PROMETHEUS_URL ?= http://153.51.174.19:9090
 GRAFANA_URL ?= http://153.51.174.19:3000
@@ -8,13 +10,13 @@ install:
 	ansible-galaxy install -r ansible/requirements.yml
 
 prepare:
-	ansible-playbook -i ansible/inventory.ini ansible/prepare.yml --ask-vault-pass
+	ansible-playbook -i ansible/inventory.ini ansible/playbooks/prepare.yml --ask-vault-pass
 
 deploy:
-	ansible-playbook -i ansible/inventory.ini ansible/deploy.yml --ask-vault-pass
+	ansible-playbook -i ansible/inventory.ini ansible/playbooks/deploy.yml --ask-vault-pass
 	
 monitoring:
-	ansible-playbook -i ansible/inventory.ini ansible/monitoring.yml --ask-vault-pass
+	ansible-playbook -i ansible/inventory.ini ansible/playbooks/monitoring.yml --ask-vault-pass
 
 lint:
 	ansible-lint --offline ansible/
