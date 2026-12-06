@@ -357,7 +357,9 @@ ansible/
 │   ├── deploy.yml
 │   └── monitoring.yml
 ├── roles/
-│   ├── monitoring/
+│   ├── grafana/
+│   ├── loki/
+│   ├── prometheus/
 │   ├── nginx_exporter/
 │   └── promtail/
 ├── ansible.cfg
@@ -416,7 +418,7 @@ up
 ## Визуализация метрик (Grafana)
 
 Grafana развёрнута на сервере `observability-monitoring`
-в отдельном Docker-контейнере с помощью Ansible-роли `monitoring`.
+в отдельном Docker-контейнере с помощью Ansible-роли `grafana`.
 
 ### Управление конфигурацией
 
@@ -424,7 +426,7 @@ Grafana развёрнута на сервере `observability-monitoring`
 автоматически загружаются с помощью Grafana Provisioning.
 
 Для обновления дашбордов необходимо изменить соответствующие
-JSON-файлы в `ansible/roles/monitoring/files/grafana/dashboards/`
+JSON-файлы в `ansible/roles/grafana/files/dashboards/`
 и повторно выполнить `make monitoring`.
 
 ### Веб-интерфейс
@@ -518,16 +520,14 @@ Loki используется для централизованного сбор
 2. Указать учётную запись SMTP и пароль приложения в переменных
    `vault_grafana_smtp_user` и `vault_grafana_smtp_password`.
 3. При самостоятельном развёртывании указать адрес получателя
-   в файле `ansible/roles/monitoring/files/grafana/provisioning/alerting/contact-points.yml`.
+   в файле `ansible/roles/grafana/files/provisioning/alerting/contact-points.yml`.
 4. Выполнить `make monitoring`.
 
 ### Управление конфигурацией
 
-Contact point и правила алертинга хранятся в директории
-`ansible/roles/monitoring/files/grafana/provisioning/alerting/`:
-
-- `contact-points.yml` — конфигурация канала уведомлений.
-- `alert-rules.yml` — правила алертинга.
+- `ansible/roles/grafana/files/provisioning/alerting/contact-points.yml` — конфигурация канала уведомлений.
+- `ansible/roles/grafana/templates/alert-rules.yml.j2` — шаблон правил алертинга.
+- `grafana_alert_thresholds` в `ansible/group_vars/monitoring/vars.yml` — пороги срабатывания алертов.
 
 Конфигурация синхронизируется командой `make monitoring`
 вместе с дашбордами.
@@ -643,7 +643,7 @@ rate(nginx_http_requests_total{job="nginx"}[1m])
 
 Promtail развёртывается на сервере приложения с помощью
 Ansible-роли `promtail`, Loki — на сервере мониторинга
-с помощью роли `monitoring`.
+с помощью роли `loki`.
 
 Оба компонента работают в Docker-контейнерах с политикой
 перезапуска `unless-stopped`.

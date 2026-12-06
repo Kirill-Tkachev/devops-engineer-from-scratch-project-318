@@ -9,7 +9,7 @@
 
 - name: Configure Grafana datasources
   ansible.builtin.copy:
-    src: grafana/provisioning/datasources/datasources.yml
+    src: provisioning/datasources/datasources.yml
     dest: /opt/grafana/provisioning/datasources/datasources.yml
     mode: "0644"
   notify: Restart Grafana
@@ -27,14 +27,14 @@
 
 - name: Configure Grafana dashboard provisioning
   ansible.builtin.copy:
-    src: grafana/provisioning/dashboards/dashboards.yml
+    src: provisioning/dashboards/dashboards.yml
     dest: /opt/grafana/provisioning/dashboards/dashboards.yml
     mode: "0644"
   notify: Restart Grafana
 
 - name: Copy Grafana dashboards
   ansible.builtin.copy:
-    src: grafana/dashboards/
+    src: dashboards/
     dest: /opt/grafana/dashboards/
     mode: "0644"
 
@@ -46,10 +46,17 @@
     group: root
     mode: "0755"
 
-- name: Configure Grafana alerting provisioning
+- name: Configure Grafana contact points
   ansible.builtin.copy:
-    src: grafana/provisioning/alerting/
-    dest: /opt/grafana/provisioning/alerting/
+    src: provisioning/alerting/contact-points.yml
+    dest: /opt/grafana/provisioning/alerting/contact-points.yml
+    mode: "0644"
+  notify: Restart Grafana
+
+- name: Configure Grafana alert rules
+  ansible.builtin.template:
+    src: alert-rules.yml.j2
+    dest: /opt/grafana/provisioning/alerting/alert-rules.yml
     mode: "0644"
   notify: Restart Grafana
 

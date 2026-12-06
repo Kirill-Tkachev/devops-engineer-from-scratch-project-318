@@ -27,6 +27,15 @@ grafana_admin_user: admin
 grafana_smtp_host: "smtp.mail.ru:465"
 grafana_smtp_from_name: "Grafana Alerts"
 
+grafana_alert_thresholds:
+  application_down: 1
+  http_5xx: 5
+  cpu_percent: 80
+  ram_percent: 80
+  disk_usage_percent: 85
+  latency_ms: 500
+  metrics_missing: 0
+
 monitoring_private_ip: 10.130.0.33
 
 loki_image: grafana/loki:3.7.8

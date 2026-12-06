@@ -1,0 +1,4 @@
+---
+- name: Restart Loki
+  ansible.builtin.command: docker restart loki
+  changed_when: true

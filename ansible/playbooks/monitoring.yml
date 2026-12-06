@@ -5,4 +5,26 @@
 
   roles:
     - geerlingguy.docker
-    - monitoring
+
+  tasks:
+    - name: Install Python requests
+      ansible.builtin.apt:
+        name: python3-requests
+        state: present
+
+    - name: Create monitoring network
+      community.docker.docker_network:
+        name: monitoring
+        state: present
+
+    - name: Deploy Prometheus
+      ansible.builtin.import_role:
+        name: prometheus
+
+    - name: Deploy Loki
+      ansible.builtin.import_role:
+        name: loki
+
+    - name: Deploy Grafana
+      ansible.builtin.import_role:
+        name: grafana

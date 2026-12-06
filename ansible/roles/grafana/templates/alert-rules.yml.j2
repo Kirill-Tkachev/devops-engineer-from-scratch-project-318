@@ -35,7 +35,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 1
+                            - {{ grafana_alert_thresholds.application_down }}
                         type: lt
                       operator:
                         type: and
@@ -100,7 +100,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 5
+                            - {{ grafana_alert_thresholds.http_5xx }}
                         type: gte
                       operator:
                         type: and
@@ -127,7 +127,7 @@ groups:
           annotations:
             __dashboardUid__: addn5m4
             __panelId__: "7"
-            description: The application has returned at least 5 HTTP 5xx errors within the last 5 minutes, and this condition has persisted for at least 1 minute. Check the application logs.
+            description: The application has returned at least {{ grafana_alert_thresholds.http_5xx }} HTTP 5xx errors within the last 5 minutes, and this condition has persisted for at least 1 minute. Check the application logs.
             summary: High number of HTTP 5xx errors
           labels:
             service: bulletins
@@ -164,7 +164,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 80
+                            - {{ grafana_alert_thresholds.cpu_percent }}
                         type: gt
                       operator:
                         type: and
@@ -191,7 +191,7 @@ groups:
           annotations:
             __dashboardUid__: addv2qh
             __panelId__: "1"
-            description: CPU usage has exceeded 80% for at least 5 minutes. Check the server workload and running processes.
+            description: CPU usage has exceeded {{ grafana_alert_thresholds.cpu_percent }}% for at least 5 minutes. Check the server workload and running processes.
             summary: High CPU usage
           labels:
             service: node_exporter
@@ -228,7 +228,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 80
+                            - {{ grafana_alert_thresholds.ram_percent }}
                         type: gt
                       operator:
                         type: and
@@ -255,7 +255,7 @@ groups:
           annotations:
             __dashboardUid__: addv2qh
             __panelId__: "3"
-            description: RAM usage has exceeded 80% for at least 5 minutes. Check memory consumption by running processes.
+            description: RAM usage has exceeded {{ grafana_alert_thresholds.ram_percent }}% for at least 5 minutes. Check memory consumption by running processes.
             summary: High RAM usage
           labels:
             service: node_exporter
@@ -292,7 +292,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 85
+                            - {{ grafana_alert_thresholds.disk_usage_percent }}
                         type: gt
                       operator:
                         type: and
@@ -319,7 +319,7 @@ groups:
           annotations:
             __dashboardUid__: addv2qh
             __panelId__: "4"
-            description: Root filesystem usage has exceeded 85% for at least 5 minutes. Check disk space and large files.
+            description: Root filesystem usage has exceeded {{ grafana_alert_thresholds.disk_usage_percent }}% for at least 5 minutes. Check disk space and large files.
             summary: High disk usage
           labels:
             service: node_exporter
@@ -352,7 +352,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 0.5
+                            - {{ grafana_alert_thresholds.latency_ms / 1000 }}
                         type: gt
                       operator:
                         type: and
@@ -379,7 +379,7 @@ groups:
           annotations:
             __dashboardUid__: addn5m4
             __panelId__: "3"
-            description: The 95th percentile of HTTP response time has exceeded 500 ms for at least 5 minutes. Check application performance.
+            description: The 95th percentile of HTTP response time has exceeded {{ grafana_alert_thresholds.latency_ms }} ms for at least 5 minutes. Check application performance.
             summary: High HTTP latency
           labels:
             service: bulletins
@@ -417,7 +417,7 @@ groups:
                 conditions:
                     - evaluator:
                         params:
-                            - 0
+                            - {{ grafana_alert_thresholds.metrics_missing }}
                         type: gt
                       operator:
                         type: and
