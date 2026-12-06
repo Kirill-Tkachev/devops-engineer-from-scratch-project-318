@@ -14,6 +14,13 @@ app_image: tkachevkirill/ads-board:0a00c4a97b67848cdeb59cc41a5a96d893a3f5ea
 
 app_private_ip: 10.130.0.28
 node_exporter_port: 9100
+node_exporter_web_listen_address: "{{ app_private_ip }}:{{ node_exporter_port }}"
+
+node_exporter_enabled_collectors:
+  - systemd
+  - processes
+  - textfile:
+      directory: "{{ node_exporter_textfile_dir }}"
 nginx_exporter_image: nginx/nginx-prometheus-exporter:1.5.3
 nginx_exporter_port: 9113
 

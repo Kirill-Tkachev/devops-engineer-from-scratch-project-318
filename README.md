@@ -282,8 +282,8 @@ Vault и конфигурация Grafana Provisioning (это не Ansible-ко
 
 ## Системные метрики (Node Exporter)
 
-Node Exporter устанавливается собственной Ansible-ролью
-`ansible/roles/node_exporter`.
+Node Exporter устанавливается готовой Ansible-ролью
+`prometheus.prometheus.node_exporter` из коллекции `prometheus.prometheus`.
 
 Эндпоинт метрик: `http://10.130.0.28:9100/metrics`.
 
@@ -359,11 +359,9 @@ ansible/
 ├── roles/
 │   ├── monitoring/
 │   ├── nginx_exporter/
-│   ├── node_exporter/
 │   └── promtail/
 ├── ansible.cfg
-├── inventory.ini
-└── requirements.yml
+└── inventory.ini
 assets/
 ├── grafana-alert-email.png
 ├── grafana-alert-firing.png
@@ -374,6 +372,7 @@ assets/
 .gitignore
 Makefile
 README.md
+requirements.yml
 ```
 
 ## Мониторинг (Prometheus)

@@ -5,7 +5,7 @@
 
   roles:
     - geerlingguy.docker
-    - node_exporter
+    - prometheus.prometheus.node_exporter
     - geerlingguy.nginx
     - nginx_exporter
     - promtail
